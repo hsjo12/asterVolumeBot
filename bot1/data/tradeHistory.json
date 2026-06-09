@@ -1,0 +1,17 @@
+{
+  "NFPUSDT": {
+    "partialSell": 0,
+    "initialPartialSellAmt": 0,
+    "partialSellTime": 0
+  },
+  "HOMEUSDT": {
+    "partialSell": 0,
+    "initialPartialSellAmt": 0,
+    "partialSellTime": 0
+  },
+  "SAHARAUSDT": {
+    "partialSell": 0,
+    "initialPartialSellAmt": 0,
+    "partialSellTime": 0
+  }
+}
