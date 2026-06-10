@@ -2,7 +2,7 @@ import { getSetup } from "../main/setupManager.js";
 import { getTargetSymbols } from "../storage/symbols.js";
 import { hasOpenOrder, hasPosition } from "../storage/userState.js";
 import { addNewSymbols } from "./symbolAdd.js";
-import { cleanUpExcludedSymbols } from "./symbolCleanup.js";
+import { removeSymbolsFromTrading } from "./symbolCleanup.js";
 import { getUSDTFuturesSymbols } from "./fetchCoins.js";
 
 let isRefreshingChangeSymbols = false;
@@ -63,7 +63,7 @@ export async function reconcile24hChangeSymbols() {
     );
 
     if (symbolsToRemove.length) {
-      await cleanUpExcludedSymbols(symbolsToRemove);
+      await removeSymbolsFromTrading(symbolsToRemove);
     }
 
     if (symbolsToAdd.length) {
@@ -87,7 +87,7 @@ export async function cleanUpPending24hSymbols(symbols) {
   if (!symbolsToRemove.length) return;
 
   symbolsToRemove.forEach((symbol) => pendingRemovalSymbols.delete(symbol));
-  await cleanUpExcludedSymbols(symbolsToRemove);
+  await removeSymbolsFromTrading(symbolsToRemove);
 }
 
 export function start24hChangeSymbolsUpdater() {

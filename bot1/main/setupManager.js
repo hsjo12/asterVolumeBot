@@ -8,7 +8,7 @@ import {
   initLeverageAndMarginTypes,
   getUSDTFuturesSymbols,
 } from "../utils/fetchCoins.js";
-import { cleanUpExcludedSymbols } from "../utils/symbolCleanup.js";
+import { removeSymbolsFromTrading } from "../utils/symbolCleanup.js";
 import { addNewSymbols } from "../utils/symbolAdd.js";
 import { getTargetSymbols } from "../storage/symbols.js";
 import { restartC1mKlineWebsocket } from "../websocket/c1mKlineWebsocket.js";
@@ -102,7 +102,7 @@ export function watchSetupData() {
     );
 
     if (addedToExcludedCoinList.length > 0) {
-      await cleanUpExcludedSymbols(addedToExcludedCoinList);
+      await removeSymbolsFromTrading(addedToExcludedCoinList);
     }
 
     if (isSymbolUniverseChanged) {
@@ -122,7 +122,7 @@ export function watchSetupData() {
       console.log(
         `\n✨ [설정 변경] 지정된 코인 거래 중단: ${symbolsToRemove.join(", ")}`,
       );
-      await cleanUpExcludedSymbols(symbolsToRemove);
+      await removeSymbolsFromTrading(symbolsToRemove);
     }
 
     // 1-2. 추가(SUBSCRIBE) 로직

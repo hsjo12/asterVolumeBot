@@ -18,7 +18,7 @@ import {
 } from "../websocket/c4hKlineWebsocket.js";
 import { processWsBatches } from "./utils.js";
 
-export async function cleanUpExcludedSymbols(symbolsToRemove) {
+export async function removeSymbolsFromTrading(symbolsToRemove) {
   const currentSymbols = getTargetSymbols();
   const actualSymbolsToRemove = symbolsToRemove.filter((symbol) =>
     currentSymbols.includes(symbol),
