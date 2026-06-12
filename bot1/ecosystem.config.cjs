@@ -2,7 +2,7 @@
 module.exports = {
   apps: [
     {
-      name: "volumeBot1",
+      name: "asterVolumeBot1",
       script: "main/index.js",
       watch: true,
       ignore_watch: [
