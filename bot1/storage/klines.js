@@ -1,7 +1,20 @@
 let c1mKline = {};
+let entryKline = {};
 let c15mKline = {};
 let c1hKline = {};
 let c4hKline = {};
+
+export const deleteAllEntryKline = () => {
+  entryKline = {};
+};
+
+export const updateEntryKline = (symbol, data) => {
+  entryKline[symbol] = data;
+};
+
+export const getEntryKline = (symbol) => {
+  return entryKline[symbol];
+};
 
 export const deleteAllC1mKline = () => {
   c1mKline = {};

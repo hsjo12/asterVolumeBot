@@ -1,0 +1,14 @@
+{
+  "VVVUSDT": {
+    "loss": 1,
+    "stopTradingTime": 0
+  },
+  "WLDUSDT": {
+    "loss": 0,
+    "stopTradingTime": 0
+  },
+  "ASTEROIDUSDT": {
+    "loss": 0,
+    "stopTradingTime": 0
+  }
+}

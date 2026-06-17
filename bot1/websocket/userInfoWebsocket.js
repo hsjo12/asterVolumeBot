@@ -10,6 +10,8 @@ import {
 import { reconnectWithDelay } from "../utils/utils.js";
 import { client } from "../utils/client.js";
 import { getSetup } from "../main/setupManager.js";
+import { recordRealizedLoss } from "../storage/status.js";
+import { removeSymbolsFromTrading } from "../utils/symbolCleanup.js";
 
 let ws = null;
 let listenKey = null;
@@ -99,7 +101,7 @@ async function connectWS() {
 
       // ORDER
       if (msg.e === "ORDER_TRADE_UPDATE") {
-        const { X: status, o, rp, s: symbol } = msg.o;
+        const { X: status, x: executionType, o, rp, s: symbol } = msg.o;
 
         const { EXCLUDED_COIN_LIST } = getSetup();
 
@@ -113,6 +115,32 @@ async function connectWS() {
         }
 
         if (status === "FILLED" || status === "PARTIALLY_FILLED") {
+          if (
+            status === "FILLED" &&
+            executionType === "TRADE" &&
+            Number(rp) < 0
+          ) {
+            const result = await recordRealizedLoss(symbol, rp);
+
+            if (result.stopped) {
+              console.log(
+                `💥 ${symbol} 실현 손실 ${result.status.loss}회 도달. ${new Date(
+                  result.status.stopTradingTime,
+                ).toLocaleString("ko-KR", {
+                  timeZone: "Asia/Seoul",
+                  year: "numeric",
+                  month: "2-digit",
+                  day: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                  hour12: false,
+                })}까지 거래 중단.`,
+              );
+              await removeSymbolsFromTrading([symbol]);
+            }
+          }
+
           scheduleFetchAllTheUserInfo(symbol);
         }
       }

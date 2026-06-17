@@ -18,6 +18,7 @@ import {
   updateC1hKline,
   updateC1mKline,
   updateC4hKline,
+  updateEntryKline,
 } from "../storage/klines.js";
 import { getSetup } from "../main/setupManager.js";
 import { client, getLeverageBracket } from "./client.js";
@@ -70,6 +71,9 @@ async function getConfiguredUSDTFuturesSymbols(updateState = true) {
 export async function getUSDTFuturesSymbols(updateState = true) {
   const {
     TARGET_SYMBOLS = [],
+    LEVERAGE,
+    MAX_LEVERAGE = false,
+    USE_ONLY_LEVERAGE_SYMBOLS = false,
     INCLUDE_TOP_24H_CHANGE_SYMBOLS = false,
     TOP_24H_CHANGE_SYMBOL_FROM = 0,
     TOP_24H_CHANGE_SYMBOL_TO = null,
@@ -88,7 +92,14 @@ export async function getUSDTFuturesSymbols(updateState = true) {
     const tradableSymbols = data.symbols
       .filter((s) => s.status === "TRADING" && s.symbol.endsWith("USDT"))
       .map((s) => s.symbol);
-    const tradableSymbolSet = new Set(tradableSymbols);
+
+    const tradableSymbolSet = await filterSymbolsByLeverage({
+      symbols: tradableSymbols,
+      leverage: LEVERAGE,
+      maxLeverageMode: MAX_LEVERAGE,
+      useOnlyLeverageSymbols: USE_ONLY_LEVERAGE_SYMBOLS,
+    });
+
     const excludedSymbolSet = new Set(EXCLUDED_COIN_LIST);
     const isIncludedSymbol = (symbol) =>
       tradableSymbolSet.has(symbol) && !excludedSymbolSet.has(symbol);
@@ -142,6 +153,81 @@ export async function getUSDTFuturesSymbols(updateState = true) {
 }
 
 async function fetchActiveUserSymbolsFromAster(
+  tradableSymbolSet,
+  excludedSymbolSet = new Set(),
+) {
+  const isIncludedSymbol = (symbol) =>
+    tradableSymbolSet.has(symbol) && !excludedSymbolSet.has(symbol);
+  const fallbackSymbols = [
+    ...getPositionSymbols(),
+    ...getOpenOrderSymbols(),
+  ].filter(isIncludedSymbol);
+
+  try {
+    const [accountInfo, openOrders, openAlgoTpSlOrders] = await Promise.all([
+      getSafeAccountInformation(),
+      getSafeOpenOrders(),
+      getOpenAlgoTpSlOrders(),
+    ]);
+
+    const positionSymbols = (accountInfo?.positions ?? [])
+      .filter((position) => Number(position.positionAmt) !== 0)
+      .map((position) => position.symbol);
+    const openOrderSymbols = (openOrders ?? []).map((order) => order.symbol);
+    const openAlgoOrderSymbols = (openAlgoTpSlOrders ?? []).map(
+      (order) => order.symbol,
+    );
+
+    return [
+      ...new Set([
+        ...positionSymbols,
+        ...openOrderSymbols,
+        ...openAlgoOrderSymbols,
+      ]),
+    ].filter(isIncludedSymbol);
+  } catch (err) {
+    console.error(
+      "Active user symbols fetch failed, using memory fallback:",
+      err.message,
+    );
+    return [...new Set(fallbackSymbols)];
+  }
+}
+
+async function filterSymbolsByLeverage({
+  symbols,
+  leverage,
+  maxLeverageMode,
+  useOnlyLeverageSymbols,
+}) {
+  const symbolSet = new Set(symbols);
+  const targetLeverage = Number(leverage);
+
+  if (
+    !useOnlyLeverageSymbols ||
+    maxLeverageMode ||
+    !Number.isFinite(targetLeverage)
+  ) {
+    return symbolSet;
+  }
+
+  const brackets = await getLeverageBracket();
+  const supportedSymbols = brackets
+    .filter((bracket) => {
+      const maxLeverage = Number(bracket.brackets?.[0]?.initialLeverage);
+
+      return (
+        symbolSet.has(bracket.symbol) &&
+        Number.isFinite(maxLeverage) &&
+        maxLeverage >= targetLeverage
+      );
+    })
+    .map((bracket) => bracket.symbol);
+
+  return new Set(supportedSymbols);
+}
+
+async function fetchActiveUserSymbolsFromBinance(
   tradableSymbolSet,
   excludedSymbolSet = new Set(),
 ) {
@@ -324,13 +410,28 @@ export const fetchKline = async (symbol, interval, limit) => {
 };
 
 const _updateC1mKline = async (symbol) => {
-  const { STRATEGY_MODE_0_CANDLE_MIN } = getSetup();
-
-  const result = await fetchKline(symbol, STRATEGY_MODE_0_CANDLE_MIN, 300);
+  const result = await fetchKline(symbol, "1m", 300);
   if (!result) return; // ✅ skip if null
   const { timeStamps, opens, highs, lows, closes, volumes } = result;
 
   updateC1mKline(symbol, {
+    timeStamps,
+    opens,
+    highs,
+    lows,
+    closes,
+    volumes,
+  });
+};
+
+const _updateEntryKline = async (symbol) => {
+  const { ENTRY_KLINE_INTERVAL = "1m" } = getSetup();
+
+  const result = await fetchKline(symbol, ENTRY_KLINE_INTERVAL, 300);
+  if (!result) return;
+  const { timeStamps, opens, highs, lows, closes, volumes } = result;
+
+  updateEntryKline(symbol, {
     timeStamps,
     opens,
     highs,
@@ -396,25 +497,17 @@ export const loadInitData = async (symbols) => {
   try {
     const limit = pLimit(BATCH_SIZE); // 한 번에 처리할 심볼 수 제한
 
-    const {
-      STRATEGY_MODE = 0,
-      ENTRY_PRICE_MODE = 0,
-      STRATEGY_MODE_0_CANDLE_MIN,
-    } = getSetup();
+    const { ENTRY_PRICE_MODE = 0, ENTRY_KLINE_INTERVAL = "1m" } = getSetup();
     const intervals = [
-      { fn: _updateC1mKline, name: `${STRATEGY_MODE_0_CANDLE_MIN} Kline` },
+      { fn: _updateEntryKline, name: `${ENTRY_KLINE_INTERVAL} Kline` },
     ];
 
-    if ([2, 3].includes(STRATEGY_MODE) || [2, 3].includes(ENTRY_PRICE_MODE)) {
+    if ([2, 3].includes(ENTRY_PRICE_MODE)) {
       intervals.push({ fn: _updateC15mKline, name: "15M Kline" });
     }
 
-    if (STRATEGY_MODE === 3 || ENTRY_PRICE_MODE === 1) {
+    if (ENTRY_PRICE_MODE === 1) {
       intervals.push({ fn: _updateC1hKline, name: "1H Kline" });
-    }
-
-    if (STRATEGY_MODE === 3) {
-      intervals.push({ fn: _updateC4hKline, name: "4H Kline" });
     }
 
     for (const { fn, name } of intervals) {
@@ -659,21 +752,29 @@ async function processInBatches(symbols, updateFn, label) {
   }
 }
 
-export const loadC1mKline = async (symbols) => {
+export const loadEntryKline = async (symbols) => {
   try {
-    const { STRATEGY_MODE_0_CANDLE_MIN } = getSetup();
+    const { ENTRY_KLINE_INTERVAL = "1m" } = getSetup();
     await processInBatches(
       symbols,
-      _updateC1mKline,
-      `${STRATEGY_MODE_0_CANDLE_MIN} Kline`,
+      _updateEntryKline,
+      `${ENTRY_KLINE_INTERVAL} Kline`,
     );
   } catch (err) {
-    const { STRATEGY_MODE_0_CANDLE_MIN } = getSetup();
+    const { ENTRY_KLINE_INTERVAL = "1m" } = getSetup();
 
     console.error(
-      `❌ 초기 데이터 로드 실패 (${STRATEGY_MODE_0_CANDLE_MIN}):`,
+      `❌ 초기 데이터 로드 실패 (${ENTRY_KLINE_INTERVAL}):`,
       err.message,
     );
+  }
+};
+
+export const loadC1mKline = async (symbols) => {
+  try {
+    await processInBatches(symbols, _updateC1mKline, "1m Kline");
+  } catch (err) {
+    console.error(`❌ 초기 데이터 로드 실패 (1m):`, err.message);
   }
 };
 
@@ -706,10 +807,10 @@ export const loadKline = async (symbols, interval) => {
     await processInBatches(
       symbols,
       async (symbol) => {
-        const { STRATEGY_MODE_0_CANDLE_MIN } = getSetup();
+        const { ENTRY_KLINE_INTERVAL = "1m" } = getSetup();
 
-        if (interval === STRATEGY_MODE_0_CANDLE_MIN)
-          return _updateC1mKline(symbol);
+        if (interval === ENTRY_KLINE_INTERVAL) return _updateEntryKline(symbol);
+        if (interval === "1m") return _updateC1mKline(symbol);
         if (interval === "15m") return _updateC15mKline(symbol);
         if (interval === "1h") return _updateC1hKline(symbol);
         if (interval === "4h") return _updateC4hKline(symbol);

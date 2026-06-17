@@ -135,6 +135,49 @@ const calculateQuantity = async (
 
   return quantity;
 };
+
+const logQuantityDebug = ({
+  symbol,
+  tradeAmount,
+  leverage,
+  latestPrice,
+  stepSize,
+  quantity,
+}) => {
+  const { DEBUG_MODE } = getSetup();
+  if (!DEBUG_MODE) return;
+
+  const rawQuantity =
+    Number.isFinite(Number(latestPrice)) && Number(latestPrice) > 0
+      ? (Number(tradeAmount) * Number(leverage)) / Number(latestPrice)
+      : NaN;
+  console.log(
+    `[DEBUG] ${symbol} quantity calc: tradeAmount=${tradeAmount}, leverage=${leverage}, latestPrice=${latestPrice}, stepSize=${stepSize}, rawQty=${rawQuantity}, roundedQty=${quantity}`,
+  );
+};
+
+const isValidOrderQuantity = (quantity) =>
+  Number.isFinite(Number(quantity)) && Number(quantity) > 0;
+
+const getMinimumTradeAmountText = ({ latestPrice, stepSize, leverage }) => {
+  const price = Number(latestPrice);
+  const minUnit = Number(stepSize);
+  const lev = Number(leverage);
+
+  if (
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    !Number.isFinite(minUnit) ||
+    minUnit <= 0 ||
+    !Number.isFinite(lev) ||
+    lev <= 0
+  ) {
+    return "";
+  }
+
+  const minimumTradeAmount = (price * minUnit) / lev;
+  return ` 최소 주문 단위=${minUnit}개라서 FIXED_TRADE_USDT가 최소 약 ${minimumTradeAmount.toFixed(4)} USDT 이상 필요합니다.`;
+};
 export const calculateTradeAmount = () => {
   const { FIXED_TRADE_USDT } = getSetup();
   return FIXED_TRADE_USDT;
@@ -281,6 +324,24 @@ export const openPosition = async (_symbol, _positionSide, _entryPrice) => {
         _entryPrice,
         stepSize,
       );
+      logQuantityDebug({
+        symbol: _symbol,
+        tradeAmount,
+        leverage,
+        latestPrice: _entryPrice,
+        stepSize,
+        quantity,
+      });
+      if (!isValidOrderQuantity(quantity)) {
+        console.warn(
+          `⚠️ ${_symbol} ${_positionSide} 주문 수량이 최소 단위 미만이라 스킵합니다.${getMinimumTradeAmountText({
+            latestPrice: _entryPrice,
+            stepSize,
+            leverage,
+          })} 현재 계산값: tradeAmount=${tradeAmount}, leverage=${leverage}, entryPrice=${_entryPrice}, stepSize=${stepSize}, quantity=${quantity}`,
+        );
+        return null;
+      }
 
       const order = await client.newOrder(_symbol, orderSide, "LIMIT", {
         quantity,
@@ -350,6 +411,24 @@ export const openMarketPosition = async (
       const maxQty = await getMaxQty(_symbol);
       quantity = Math.min(quantity, maxQty);
       quantity = roundQuantity(quantity, stepSize);
+      logQuantityDebug({
+        symbol: _symbol,
+        tradeAmount,
+        leverage,
+        latestPrice,
+        stepSize,
+        quantity,
+      });
+      if (!isValidOrderQuantity(quantity)) {
+        console.warn(
+          `⚠️ ${_symbol} ${_positionSide} 주문 수량이 최소 단위 미만이라 스킵합니다.${getMinimumTradeAmountText({
+            latestPrice,
+            stepSize,
+            leverage,
+          })} 현재 계산값: tradeAmount=${tradeAmount}, leverage=${leverage}, latestPrice=${latestPrice}, stepSize=${stepSize}, quantity=${quantity}`,
+        );
+        return null;
+      }
 
       const order = await client.newOrder(_symbol, orderSide, "MARKET", {
         quantity,
@@ -594,6 +673,57 @@ export const closePosition = async (_symbol, _positionAmt, _positionSide) => {
         `❌ ${_symbol} 포지션 청산 실패:`,
         error?.response?.data?.msg || error.message,
       );
+    }
+  });
+};
+
+export const closePartialPositionByDepth = async (
+  _symbol,
+  _positionAmt,
+  _positionSide,
+) => {
+  return withTradeSafeGuard(_symbol, async () => {
+    try {
+      if (!_positionAmt || Math.abs(_positionAmt) <= 0) {
+        console.log(`⚠️ ${_symbol} depth 부분 청산 수량이 없습니다.`);
+        return null;
+      }
+
+      const orderSide = _positionSide === "LONG" ? "SELL" : "BUY";
+      const stepSize = await getLotSize(_symbol);
+      const quantity = roundQuantity(Math.abs(_positionAmt), stepSize);
+
+      if (quantity <= 0) {
+        console.log(`⚠️ ${_symbol} depth 부분 청산 수량이 최소 단위 이하입니다.`);
+        return null;
+      }
+
+      const order = await client.newOrder(_symbol, orderSide, "MARKET", {
+        quantity,
+        reduceOnly: true,
+      });
+
+      if (order?.data?.orderId) {
+        console.log(
+          `✅ [${getKstTimeText()} KST] ${_symbol} depth 부분 청산 완료! side=${orderSide}, qty=${quantity}, orderId=${order.data.orderId}`,
+        );
+        return order;
+      }
+
+      return null;
+    } catch (error) {
+      if (
+        error?.response?.data?.msg?.includes("ReduceOnly Order is rejected")
+      ) {
+        console.warn(`⚠️ ${_symbol} 이미 청산된 포지션입니다.`);
+        return null;
+      }
+
+      console.error(
+        `❌ ${_symbol} depth 부분 청산 실패:`,
+        error?.response?.data?.msg || error.message,
+      );
+      return null;
     }
   });
 };

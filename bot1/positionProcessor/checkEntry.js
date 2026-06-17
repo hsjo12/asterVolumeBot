@@ -1,49 +1,70 @@
-import {
-  getC15mKline,
-  getC1hKline,
-  getC1mKline,
-  getC4hKline,
-} from "../storage/klines.js";
-import { getSetup } from "../main/setupManager.js";
-import { strategy0 } from "../strategy/strategy0.js";
-import { strategy1 } from "../strategy/strategy1.js";
-import { strategy2 } from "../strategy/strategy2.js";
-import { strategy3 } from "../strategy/strategy3.js";
+import { getEntryKline } from "../storage/klines.js";
 
 const emptySignal = { pass: false, volumeTrend: null, info: null };
-const strategies = {
-  0: strategy0,
-  1: strategy1,
-  2: strategy2,
-  3: strategy3,
+
+const formatChange = (prevValue, latestValue) => {
+  const diff = latestValue - prevValue;
+  const percent =
+    prevValue === 0 ? "N/A" : `${((diff / prevValue) * 100).toFixed(2)}%`;
+  const sign = diff > 0 ? "+" : "";
+
+  return `${prevValue} -> ${latestValue} (${sign}${diff.toFixed(2)}, ${percent})`;
 };
+
+const createSignal = ({ volumeTrend, info }) => ({
+  pass: true,
+  volumeTrend,
+  info,
+});
 
 export function checkEntry(symbol, currentPrice) {
   try {
-    const c1mk = getC1mKline(symbol) ?? {};
-    const c15mk = getC15mKline(symbol) ?? {};
-    const c1hk = getC1hKline(symbol) ?? {};
-    const c4hk = getC4hKline(symbol) ?? {};
-    const closes = c1mk.closes ?? [];
-    const volumes = c1mk.volumes ?? [];
-    const { STRATEGY_MODE = 0 } = getSetup();
-    const strategy = strategies[STRATEGY_MODE] ?? strategy0;
+    const entryKline = getEntryKline(symbol) ?? {};
+    const closes = entryKline.closes ?? [];
+    const volumes = entryKline.volumes ?? [];
 
-    return strategy({
-      symbol,
-      currentPrice,
-      closes,
-      volumes,
-      c15mCloses: c15mk.closes ?? [],
-      c15mKlines: c15mk,
-      c1hCloses: c1hk.closes ?? [],
-      c1hKlines: c1hk,
-      c4hCloses: c4hk.closes ?? [],
-      c4hKlines: c4hk,
-      klines: c1mk,
+    if (closes.length < 2 || volumes.length < 2) {
+      return emptySignal;
+    }
+
+    const latestClose = closes.at(-1);
+    const prevClose = closes.at(-2);
+    const latestVolume = volumes.at(-1);
+    const prevVolume = volumes.at(-2);
+
+    const isPriceUp = latestClose > prevClose;
+    const isVolumeUp = latestVolume > prevVolume;
+
+    const priceChange = formatChange(prevClose, latestClose);
+    const volumeChange = formatChange(prevVolume, latestVolume);
+
+    if (isVolumeUp && isPriceUp) {
+      return createSignal({
+        volumeTrend: "LONG",
+        info: `거래량 증가 ${volumeChange} + 가격 상승 ${priceChange} -> LONG`,
+      });
+    }
+
+    if (isVolumeUp && !isPriceUp) {
+      return createSignal({
+        volumeTrend: "SHORT",
+        info: `거래량 증가 ${volumeChange} + 가격 하락 ${priceChange} -> SHORT`,
+      });
+    }
+
+    if (!isVolumeUp && isPriceUp) {
+      return createSignal({
+        volumeTrend: "SHORT",
+        info: `거래량 감소 ${volumeChange} + 가격 상승 ${priceChange} -> SHORT`,
+      });
+    }
+
+    return createSignal({
+      volumeTrend: "LONG",
+      info: `거래량 감소 ${volumeChange} + 가격 하락 ${priceChange} -> LONG`,
     });
   } catch (err) {
-    console.error(`❌ checkEntry Error (${symbol}):`, err);
+    console.error(`진입 조건 확인 오류 (${symbol}):`, err);
     return emptySignal;
   }
 }

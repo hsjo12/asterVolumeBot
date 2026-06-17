@@ -19,6 +19,7 @@ import { getTargetSymbols } from "../storage/symbols.js";
 
 import { cancelAlgoStopLoss, getOpenAlgoTpSlOrders } from "./client/algoOrders.js";
 import { getSetup } from "../main/setupManager.js";
+import { syncPositionMarketDataSubscriptions } from "../websocket/positionMarketDataWebsocket.js";
 
 const updateUserAvailableUSDT = async (_balanceData = null) => {
   try {
@@ -278,6 +279,7 @@ const updateUserPosition = async (
 
     // 포지션 최신화
     overwritePosition(newPositionsMap);
+    syncPositionMarketDataSubscriptions([...newPositionsMap.keys()]);
   } catch (error) {
     console.error("\n-❌ 포지션 조회 실패:", error);
   }

@@ -11,7 +11,7 @@ import {
 import { removeSymbolsFromTrading } from "../utils/symbolCleanup.js";
 import { addNewSymbols } from "../utils/symbolAdd.js";
 import { getTargetSymbols } from "../storage/symbols.js";
-import { restartC1mKlineWebsocket } from "../websocket/c1mKlineWebsocket.js";
+import { restartEntryKlineWebsocket } from "../websocket/entryKlineWebsocket.js";
 import {
   getFutureUSDTBalance,
   getOpenOrderSortedTimeList,
@@ -40,6 +40,19 @@ export function getSetup() {
   return setupData;
 }
 
+export function blockSymbolFromTrading(symbol) {
+  const excluded = setupData.EXCLUDED_COIN_LIST ?? [];
+  if (!excluded.includes(symbol)) {
+    setupData.EXCLUDED_COIN_LIST = [...excluded, symbol];
+  }
+}
+
+export function unblockSymbolFromTrading(symbol) {
+  setupData.EXCLUDED_COIN_LIST = (setupData.EXCLUDED_COIN_LIST ?? []).filter(
+    (excludedSymbol) => excludedSymbol !== symbol,
+  );
+}
+
 export function loadSetupData() {
   try {
     const fileContent = fs.readFileSync(SETUP_FILE_PATH, "utf8");
@@ -54,6 +67,8 @@ export function watchSetupData() {
   chokidar.watch(SETUP_FILE_PATH).on("change", async () => {
     const oldSetup = { ...setupData };
     loadSetupData();
+    const { applyStoredTradingStops } = await import("../storage/status.js");
+    await applyStoredTradingStops();
 
     // 변수가 바뀔때 마다 현재 메모리에 있는 포지션 로깅한다.
     const isPRINT = oldSetup.PRINT !== setupData.PRINT;
@@ -106,45 +121,46 @@ export function watchSetupData() {
     }
 
     if (isSymbolUniverseChanged) {
-    const oldSymbols = getTargetSymbols();
-    const newSymbols = await getUSDTFuturesSymbols(false); // false: 메모리 덮어쓰지 않고 배열만 반환
+      const oldSymbols = getTargetSymbols();
+      const newSymbols = await getUSDTFuturesSymbols(false); // false: 메모리 덮어쓰지 않고 배열만 반환
 
-    const symbolsToRemove = oldSymbols.filter(
-      (sym) => !newSymbols.includes(sym),
-    );
-    const symbolsToAdd = newSymbols.filter((sym) => !oldSymbols.includes(sym));
-
-    // 1-1. 삭제(UNSUBSCRIBE) 로직
-    if (symbolsToRemove.length > 0) {
-      console.log(
-        `\n✨ [설정 변경] 코인 거래 중단 감지 (${symbolsToRemove.length}개)`,
+      const symbolsToRemove = oldSymbols.filter(
+        (sym) => !newSymbols.includes(sym),
       );
-      console.log(
-        `\n✨ [설정 변경] 지정된 코인 거래 중단: ${symbolsToRemove.join(", ")}`,
-      );
-      await removeSymbolsFromTrading(symbolsToRemove);
-    }
-
-    // 1-2. 추가(SUBSCRIBE) 로직
-    if (symbolsToAdd.length > 0) {
-      console.log(
-        `\n✨ [설정 변경] 새로운 코인 거래 시작 감지 (${symbolsToAdd.length}개)`,
-      );
-      console.log(
-        `\n✨ [설정 변경] 지정된 코인 거래 시작: ${symbolsToAdd.join(", ")}`,
+      const symbolsToAdd = newSymbols.filter(
+        (sym) => !oldSymbols.includes(sym),
       );
 
-      await addNewSymbols(symbolsToAdd);
-    }
+      // 1-1. 삭제(UNSUBSCRIBE) 로직
+      if (symbolsToRemove.length > 0) {
+        console.log(
+          `\n✨ [설정 변경] 코인 거래 중단 감지 (${symbolsToRemove.length}개)`,
+        );
+        console.log(
+          `\n✨ [설정 변경] 지정된 코인 거래 중단: ${symbolsToRemove.join(", ")}`,
+        );
+        await removeSymbolsFromTrading(symbolsToRemove);
+      }
+
+      // 1-2. 추가(SUBSCRIBE) 로직
+      if (symbolsToAdd.length > 0) {
+        console.log(
+          `\n✨ [설정 변경] 새로운 코인 거래 시작 감지 (${symbolsToAdd.length}개)`,
+        );
+        console.log(
+          `\n✨ [설정 변경] 지정된 코인 거래 시작: ${symbolsToAdd.join(", ")}`,
+        );
+
+        await addNewSymbols(symbolsToAdd);
+      }
     }
 
     //
-    const isC1MChange =
-      oldSetup.STRATEGY_MODE_0_CANDLE_MIN !==
-      setupData.STRATEGY_MODE_0_CANDLE_MIN;
+    const isEntryKlineChange =
+      oldSetup.ENTRY_KLINE_INTERVAL !== setupData.ENTRY_KLINE_INTERVAL;
 
-    if (isC1MChange) {
-      await restartC1mKlineWebsocket();
+    if (isEntryKlineChange) {
+      await restartEntryKlineWebsocket();
     }
 
     const isStopLossModeChanged =

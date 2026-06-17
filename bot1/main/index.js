@@ -10,21 +10,26 @@ import {
   startPartialSellForAllPosition,
   startPartialSellForSelectedPosition,
 } from "../utils/partialSellUtils.js";
-import { startC1mKlineWebsocket } from "../websocket/c1mKlineWebsocket.js";
-import { startC15mKlineWebsocket } from "../websocket/c15mKlineWebsocket.js";
-import { startC1hKlineWebsocket } from "../websocket/c1hKlineWebsocket.js";
-import { startC4hKlineWebsocket } from "../websocket/c4hKlineWebsocket.js";
+import { startEntryKlineWebsocket } from "../websocket/entryKlineWebsocket.js";
 import { startUserInfo } from "../websocket/userInfoWebsocket.js";
 import { loadSetupData, watchSetupData } from "./setupManager.js";
 import { start24hChangeSymbolsUpdater } from "../utils/changeSymbolsUpdater.js";
+import {
+  applyStoredTradingStops,
+  loadStatusData,
+  startTradingStopReleaseWatcher,
+} from "../storage/status.js";
 
 const main = async () => {
   try {
     // 1. 설정 파일 로드
     await loadSetupData();
+    await loadStatusData();
+    await applyStoredTradingStops();
 
     // 설정 변경시 업데이트
     watchSetupData();
+    startTradingStopReleaseWatcher();
 
     // 타켓 심볼 불러오기
     const targetSymbols = await getUSDTFuturesSymbols();
@@ -41,11 +46,8 @@ const main = async () => {
     // 사용자 정보 웹소켓 시작
     await startUserInfo();
 
-    // 1분 봉 웹소켓 시작
-    await startC1mKlineWebsocket();
-    await startC15mKlineWebsocket();
-    await startC1hKlineWebsocket();
-    await startC4hKlineWebsocket();
+    // Entry kline websocket start
+    await startEntryKlineWebsocket();
     start24hChangeSymbolsUpdater();
 
     // 분할 판매 루프 시작 (설정이 이미 true인 경우)

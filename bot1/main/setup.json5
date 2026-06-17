@@ -3,9 +3,12 @@
   // 💰 거래 기본 설정
   ////////////////////////////////////////////////////////////
   MARGIN_TYPE: "CROSSED", // 마진 타입: "CROSSED" | "ISOLATED"
+
   LEVERAGE: 10, // 레버리지 배율
   MAX_LEVERAGE: false, // true : 코인별 최대 레버리지, false: LEVERAGE적용
-  MAXIMUM_POSITION: 30, // 최대 포지션 수
+  USE_ONLY_LEVERAGE_SYMBOLS: true, // 💡 true: 설정한 LEVERAGE를 지원하는 심볼만 사용, false: 가능한 최대 레버리지로 설정
+
+  MAXIMUM_POSITION: 5, // 최대 포지션 수
   SEND_MAIL: false, // 이메일 알림 활성화 여부
 
   //✨ 타겟 심볼 목록
@@ -14,7 +17,7 @@
   ],
 
   //✨ 24시간 가격 변동률 상위 심볼 포함 여부 및 범위
-  INCLUDE_TOP_24H_CHANGE_SYMBOLS: true,
+  INCLUDE_TOP_24H_CHANGE_SYMBOLS: false,
   TOP_24H_CHANGE_SYMBOL_FROM: 0,
   TOP_24H_CHANGE_SYMBOL_TO: 10,
 
@@ -29,11 +32,12 @@
   FIXED_TRADE_USDT: 2.5, // 고정 거래 금액 (USDT)
 
   //✨ 전략 모드
-  STRATEGY_MODE_0_CANDLE_MIN: "1m", // STRATEGY_MODE 0에서 캔들 설정 (예: "1m", "5m", "15m")
-  STRATEGY_MODE: 0, // 0 = strategy0, 1 = strategy1, 2 = strategy2(15m + 1m volume), 3 = strategy3(15m + 1h + 4h)
+  ENTRY_KLINE_INTERVAL: "1m", // 진입 판단 캔들 설정 (예: "1m", "5m", "15m")
+  ENTRY_SIGNAL_OFFSET_SECONDS: -1, // 💡 음수: 캔들 마감 전, 0: 마감 시, 양수: 마감 후 진입 판단
+  CANCEL_ORDER_TIME: 1, // 💡 예약 주문 취소 시간 (분 단위)
 
   REVERSE_MODE: false,
-  REVERSE_ENTRY_ON_EXIT: true, // 포지션 청산 후 바로 반대 포지션 진입 (strategy2/3 X)
+  REVERSE_ENTRY_ON_EXIT: false, // 포지션 청산 후 바로 반대 포지션 진입 (strategy2/3 X)
 
   DEBUG_MODE: false,
 
@@ -49,16 +53,19 @@
   INSTANT_CLOSE_SECOND_FROM: 0, // 체결 이후 즉시 청산 감시 시작 초
   INSTANT_CLOSE_SECOND_TO: 5, // 체결 이후 즉시 청산 감시 종료 초
 
-  // ✨타켓 수익률 도달 시 수익 실현
-  MAXIMUM_PNL_PERCENT: 7.5, // 최대 수익률 기준 (1000% 이상일 때)
-
-  MINIMUM_PNL_PERCENT: 1.5, // Strategy 2,3에서만 작동 (strategy 0,1 에서는 무시)
+  //✨ PNL/청산 기준
+  APPLY_LEVERAGE_PNL: true, // 💡 PNL 레버리지 적용 여부 (예: 1% -> 10배 적용 시 10%) false: 적용 X, true: 적용 O
+  USE_DEPTH_CLOSE: true, // 💡 true: 수익 청산 시 depth 기준 안전 수량만 청산, fasle: 기존 시장가로 청산
+  MAXIMUM_PNL_PERCENT: 0.2, // 최대 수익률 기준 (1000% 이상일 때)
 
   ////////////////////////////////////////////////////////////
   // 🚨 스탑 로스
   ////////////////////////////////////////////////////////////
   USE_ALGO_STOP_LOSS: true, // true: SL 예약주문, false: SL 모니터링
-  STOP_LOSS_PERCENT: -7.5, // 지정 %로 포지션 정리
+  STOP_LOSS_PERCENT: -0.75, // 지정 %로 포지션 정리
+
+  LOSS_COUNTER_TO_STOP_TRADING: 1, //💡 실현 손실 횟수가 해당 값에 도달하면 해당 심볼 거래 중단
+  LOSS_STOP_TRADING_MINUTES: 1, //💡 손실 횟수 도달 시 해당 심볼 거래 중단 시간(분)
 
   ////////////////////////////////////////////////////////////
   // ⚡ 분할 판매

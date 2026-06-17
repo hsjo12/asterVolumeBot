@@ -1,7 +1,11 @@
 import pLimit from "p-limit";
 import { getSetup } from "../main/setupManager.js";
 
-import { getMinNotionalValue, getSymbolMutex } from "../storage/symbols.js";
+import {
+  getLeverage,
+  getMinNotionalValue,
+  getSymbolMutex,
+} from "../storage/symbols.js";
 
 import {
   addTradeSafeGuard,
@@ -13,6 +17,7 @@ import { getPartialTradeHistory } from "../storage/tradeHistory.js";
 import { cancelOpenOrder } from "./positionUtils.js";
 import {
   getOpenOrderSortedTimeList,
+  getOpenOrders,
   getTotalOpenOrder,
   getTotalPositions,
 } from "../storage/userState.js";
@@ -93,12 +98,14 @@ export const checkMaximumPosition = () => {
 };
 
 export const calculatePnlAndPercentage = (
+  symbol,
   positionAmt,
   entryPrice,
   latestPrice,
   positionSide,
   initialMargin,
 ) => {
+  const { APPLY_LEVERAGE_PNL } = getSetup();
   const absAmt = Math.abs(positionAmt);
   let pnl = 0;
 
@@ -110,14 +117,21 @@ export const calculatePnlAndPercentage = (
     throw new Error("Position side must be 'LONG' or 'SHORT'");
   }
 
-  const pnlPercent = initialMargin !== 0 ? (pnl / initialMargin) * 100 : 0;
+  let pnlPercent = initialMargin !== 0 ? (pnl / initialMargin) * 100 : 0;
+
+  if (!APPLY_LEVERAGE_PNL) {
+    const leverage = getLeverage(symbol);
+    if (leverage) {
+      pnl = pnl / leverage;
+      pnlPercent = pnlPercent / leverage;
+    }
+  }
 
   return {
     pnl,
     pnlPercent,
   };
 };
-
 export async function safeRequest(fn, ...args) {
   let attempt = 0;
   const MAX_ATTEMPT = 5;
@@ -364,9 +378,12 @@ export const checkOpenOrder = async () => {
   const timeList = getOpenOrderSortedTimeList();
   const currentTime = Date.now();
 
-  const { CANCEL_ORDER_TIME } = getSetup();
+  const { CANCEL_ORDER_TIME = 1 } = getSetup();
+  const cancelOrderMinutes = Number(CANCEL_ORDER_TIME);
+  if (!Number.isFinite(cancelOrderMinutes) || cancelOrderMinutes <= 0) return;
+
   for (const { symbol, time, orderId } of timeList) {
-    if (time + CANCEL_ORDER_TIME * 60_000 < currentTime) {
+    if (time + cancelOrderMinutes * 60_000 < currentTime) {
       const mutex = getSymbolMutex(symbol);
 
       await mutex.runExclusive(async () => {

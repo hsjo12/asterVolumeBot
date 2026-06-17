@@ -13,5 +13,20 @@
     "partialSell": 0,
     "initialPartialSellAmt": 0,
     "partialSellTime": 0
+  },
+  "SPXUSDT": {
+    "partialSell": 0,
+    "initialPartialSellAmt": 0,
+    "partialSellTime": 0
+  },
+  "GWEIUSDT": {
+    "partialSell": 0,
+    "initialPartialSellAmt": 0,
+    "partialSellTime": 0
+  },
+  "UNIUSDT": {
+    "partialSell": 0,
+    "initialPartialSellAmt": 0,
+    "partialSellTime": 0
   }
 }
