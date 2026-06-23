@@ -486,8 +486,11 @@ export const openStopLossBySetUpPercent = async (
         console.warn(`⚠️ ${symbol} tickSize 조회 실패, SL 스킵`);
         return false;
       }
-      const { STOP_LOSS_PERCENT } = getSetup();
-      const targetLoss = (initialMargin * Math.abs(STOP_LOSS_PERCENT)) / 100;
+      const { APPLY_LEVERAGE_PNL, STOP_LOSS_PERCENT } = getSetup();
+      const leverage = getLeverage(symbol) || 1;
+      const targetLoss =
+        ((initialMargin * Math.abs(STOP_LOSS_PERCENT)) / 100) *
+        (APPLY_LEVERAGE_PNL ? 1 : leverage);
       const lossPerUnit = targetLoss / quantity;
 
       const rawSlPrice =
